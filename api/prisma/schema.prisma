@@ -1,0 +1,357 @@
+// Ayorshiftz data model.
+// Tenant-scoped tables carry organisation_id and are protected by PostgreSQL
+// Row-Level Security (see migrations/0002_rls_and_functions).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  HR
+  RECRUITER
+  AREA_MANAGER
+  SUPERVISOR
+  WORKER
+  CLIENT
+}
+
+enum MembershipStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum EmployeeStatus {
+  APPLICANT
+  PENDING_ONBOARDING
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  RESIGNED
+  TERMINATED
+  ARCHIVED
+}
+
+enum OrgStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum Plan {
+  STARTER
+  PROFESSIONAL
+  BUSINESS
+  ENTERPRISE
+}
+
+enum OnboardingPolicy {
+  DIRECT_ACTIVATION
+  APPROVAL_REQUIRED
+}
+
+enum ShiftStatus {
+  OPEN
+  PUBLISHED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  CONFIRMED
+  CANCELLED
+}
+
+enum AttendanceType {
+  CLOCK_IN
+  CLOCK_OUT
+  BREAK_START
+  BREAK_END
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  fullName      String   @map("full_name")
+  phone         String?
+  platformAdmin Boolean  @default(false) @map("platform_admin")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  memberships Membership[]
+
+  @@map("users")
+}
+
+model Organisation {
+  id               String           @id @default(uuid()) @db.Uuid
+  name             String
+  slug             String           @unique
+  tradingName      String?          @map("trading_name")
+  registrationNo   String?          @map("registration_no")
+  industry         String?
+  email            String
+  phone            String?
+  address          String?
+  status           OrgStatus        @default(TRIAL)
+  plan             Plan             @default(STARTER)
+  onboardingPolicy OnboardingPolicy @default(APPROVAL_REQUIRED) @map("onboarding_policy")
+  trialEndsAt      DateTime         @map("trial_ends_at")
+  brandColour      String?          @map("brand_colour")
+  welcomeMessage   String?          @map("welcome_message")
+  stripeCustomerId String?          @map("stripe_customer_id")
+  stripeSubscriptionId String?      @map("stripe_subscription_id")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  memberships Membership[]
+  invitations Invitation[]
+  employees   Employee[]
+  sites       Site[]
+  clients     Client[]
+  shifts      Shift[]
+  assignments ShiftAssignment[]
+  attendance  AttendanceEvent[]
+  emails      EmailMessage[]
+  auditLogs   AuditLog[]
+
+  @@map("organisations")
+}
+
+model Membership {
+  id               String           @id @default(uuid()) @db.Uuid
+  organisationId   String           @map("organisation_id") @db.Uuid
+  userId           String           @map("user_id") @db.Uuid
+  roles            Role[]
+  status           MembershipStatus @default(ACTIVE)
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employee     Employee?
+
+  @@unique([organisationId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Invitation {
+  id             String    @id @default(uuid()) @db.Uuid
+  organisationId String    @map("organisation_id") @db.Uuid
+  code           String    @unique
+  roles          Role[]
+  siteId         String?   @map("site_id") @db.Uuid
+  maxUses        Int?      @map("max_uses")
+  uses           Int       @default(0)
+  expiresAt      DateTime? @map("expires_at")
+  revokedAt      DateTime? @map("revoked_at")
+  createdById    String    @map("created_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId])
+  @@map("invitations")
+}
+
+model Employee {
+  id             String         @id @default(uuid()) @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  membershipId   String?        @unique @map("membership_id") @db.Uuid
+  employeeNumber String         @map("employee_number")
+  firstName      String         @map("first_name")
+  lastName       String         @map("last_name")
+  email          String
+  phone          String?
+  jobTitle       String?        @map("job_title")
+  status         EmployeeStatus @default(PENDING_ONBOARDING)
+  hourlyRatePence Int?          @map("hourly_rate_pence")
+  siaLicenceNo   String?        @map("sia_licence_no")
+  siaExpiresOn   DateTime?      @map("sia_expires_on") @db.Date
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  organisation Organisation       @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  membership   Membership?        @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+  employeeSites EmployeeSite[]
+  assignments  ShiftAssignment[]
+  attendance   AttendanceEvent[]
+
+  @@unique([organisationId, employeeNumber])
+  @@index([organisationId, status])
+  @@map("employees")
+}
+
+model Client {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  name           String
+  email          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  sites        Site[]
+
+  @@index([organisationId])
+  @@map("clients")
+}
+
+model Site {
+  id               String   @id @default(uuid()) @db.Uuid
+  organisationId   String   @map("organisation_id") @db.Uuid
+  clientId         String?  @map("client_id") @db.Uuid
+  name             String
+  address          String?
+  latitude         Float?
+  longitude        Float?
+  geofenceMetres   Int      @default(150) @map("geofence_metres")
+  instructions     String?
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  client       Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  employeeSites EmployeeSite[]
+  shifts       Shift[]
+
+  @@index([organisationId])
+  @@map("sites")
+}
+
+model EmployeeSite {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  employeeId     String   @map("employee_id") @db.Uuid
+  siteId         String   @map("site_id") @db.Uuid
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  site     Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, siteId])
+  @@map("employee_sites")
+}
+
+model Shift {
+  id                String      @id @default(uuid()) @db.Uuid
+  organisationId    String      @map("organisation_id") @db.Uuid
+  siteId            String      @map("site_id") @db.Uuid
+  title             String
+  startsAt          DateTime    @map("starts_at")
+  endsAt            DateTime    @map("ends_at")
+  breakMinutes      Int         @default(0) @map("break_minutes")
+  requiredHeadcount Int         @default(1) @map("required_headcount")
+  status            ShiftStatus @default(PUBLISHED)
+  createdAt         DateTime    @default(now()) @map("created_at")
+
+  organisation Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  site         Site              @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  assignments  ShiftAssignment[]
+  attendance   AttendanceEvent[]
+
+  @@index([organisationId, startsAt])
+  @@map("shifts")
+}
+
+model ShiftAssignment {
+  id             String           @id @default(uuid()) @db.Uuid
+  organisationId String           @map("organisation_id") @db.Uuid
+  shiftId        String           @map("shift_id") @db.Uuid
+  employeeId     String           @map("employee_id") @db.Uuid
+  status         AssignmentStatus @default(ASSIGNED)
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  shift        Shift        @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([shiftId, employeeId])
+  @@index([employeeId])
+  @@map("shift_assignments")
+}
+
+model AttendanceEvent {
+  id              String         @id @default(uuid()) @db.Uuid
+  organisationId  String         @map("organisation_id") @db.Uuid
+  employeeId      String         @map("employee_id") @db.Uuid
+  shiftId         String?        @map("shift_id") @db.Uuid
+  type            AttendanceType
+  occurredAt      DateTime       @map("occurred_at")
+  receivedAt      DateTime       @default(now()) @map("received_at")
+  latitude        Float?
+  longitude       Float?
+  accuracyMetres  Float?         @map("accuracy_metres")
+  source          String         @default("ONLINE")
+  clientEventId   String         @map("client_event_id")
+  flags           String[]
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift        Shift?       @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+
+  @@unique([organisationId, clientEventId])
+  @@index([organisationId, employeeId, occurredAt])
+  @@map("attendance_events")
+}
+
+model EmailMessage {
+  id                String      @id @default(uuid()) @db.Uuid
+  organisationId    String?     @map("organisation_id") @db.Uuid
+  toAddress         String      @map("to_address")
+  template          String
+  subject           String
+  html              String
+  idempotencyKey    String      @unique @map("idempotency_key")
+  status            EmailStatus @default(QUEUED)
+  attempts          Int         @default(0)
+  lastError         String?     @map("last_error")
+  providerMessageId String?     @map("provider_message_id")
+  nextAttemptAt     DateTime    @default(now()) @map("next_attempt_at")
+  sentAt            DateTime?   @map("sent_at")
+  createdAt         DateTime    @default(now()) @map("created_at")
+
+  organisation Organisation? @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@map("email_messages")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String?  @map("organisation_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  action         String
+  entityType     String   @map("entity_type")
+  entityId       String?  @map("entity_id")
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organisation Organisation? @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId, createdAt])
+  @@map("audit_logs")
+}
+
+/// Stripe webhook idempotency: each Stripe event id is processed once.
+model StripeEvent {
+  id         String   @id
+  type       String
+  receivedAt DateTime @default(now()) @map("received_at")
+
+  @@map("stripe_events")
+}

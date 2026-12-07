@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Ayorshiftz",
+    "slug": "ayorshiftz",
+    "scheme": "ayorshiftz",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.ayorshiftz.workforce",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Ayorshiftz uses your location only when you choose to clock in, to check that you are at your assigned work site."
+      },
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.ayorshiftz.workforce",
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      ["expo-location", { "locationWhenInUsePermission": "Ayorshiftz uses your location only when you choose to clock in, to check that you are at your assigned work site." }],
+      "expo-status-bar",
+      "expo-sqlite"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
